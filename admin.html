@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FarmDirect - Admin Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="config.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #f5f7f0 0%, #e8f0e5 100%); color: #1e3a1e; }
+        .header { background: linear-gradient(135deg, #1e3a1e, #2d5a2c); color: white; text-align: center; padding: 32px 20px; border-radius: 0 0 40px 40px; }
+        .header h1 { font-size: 2rem; font-weight: 700; }
+        .badge { background: rgba(255,255,255,0.2); display: inline-block; padding: 8px 20px; border-radius: 40px; margin-top: 16px; }
+        .nav-menu { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+        .nav-menu a { background: rgba(255,255,255,0.1); color: white; padding: 8px 20px; border-radius: 40px; text-decoration: none; font-size: 0.85rem; font-weight: 500; }
+        .container { max-width: 1200px; margin: 30px auto; background: white; border-radius: 32px; padding: 28px; box-shadow: 0 10px 30px -15px rgba(0,0,0,0.1); }
+        .section-title { margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #4caf50; }
+        .chat-card { background: #f8fafc; border-radius: 20px; padding: 20px; margin-bottom: 16px; border-left: 5px solid #2196f3; }
+        .chat-message { background: #e8f5e9; padding: 10px 15px; border-radius: 20px; margin: 8px 0; }
+        .admin-reply { background: #e3f2fd; }
+        .reply-section { display: flex; gap: 8px; margin-top: 10px; }
+        .reply-section input { flex: 1; padding: 8px 12px; border-radius: 40px; border: 1px solid #ccc; }
+        .reply-section button { padding: 8px 16px; border-radius: 40px; background: #2196f3; color: white; border: none; cursor: pointer; }
+        .tab-buttons { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab-btn { background: #e2e8f0; padding: 10px 20px; border-radius: 40px; cursor: pointer; border: none; }
+        .tab-btn.active { background: #4caf50; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .login-section { max-width: 400px; margin: 100px auto; background: white; padding: 30px; border-radius: 32px; text-align: center; }
+        .admin-login-input { padding: 12px; width: 100%; margin: 10px 0; border-radius: 40px; border: 1px solid #ccc; }
+        .refresh-btn { background: #4caf50; color: white; border: none; padding: 8px 16px; border-radius: 40px; margin-bottom: 15px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="adminLogin" class="login-section">
+    <h2>🔐 Admin Login</h2>
+    <input type="password" id="adminPassword" class="admin-login-input" placeholder="Enter Admin Password">
+    <button onclick="adminLogin()">Login</button>
+    <div id="loginError" style="color:red; margin-top:10px;"></div>
+</div>
+
+<div id="adminPanel" style="display:none;">
+    <div class="header">
+        <h1>👨‍💼 Admin Dashboard</h1>
+        <p>Manage Orders & Reply to Customers</p>
+        <div class="badge">🤝 Farmer First | Zero Middlemen | Zero Profit</div>
+        <div class="nav-menu">
+            <a href="index.html">🏠 Home</a>
+            <a href="dashboard.html">📋 Dashboard</a>
+            <a href="track.html">📍 Track Order</a>
+        </div>
+    </div>
+    <div class="container">
+        <div id="connectionWarning" class="warning-badge" style="display:none; background:#fff3e0; color:#ff9800; padding:8px 15px; border-radius:40px; margin-bottom:15px; font-size:0.8rem; text-align:center;">⚠️ Using local backup mode. Google Sheets connection failed.</div>
+        <div class="tab-buttons">
+            <button class="tab-btn active" onclick="showTab('chats')">💬 Customer Chats</button>
+            <button class="tab-btn" onclick="showTab('orders')">📋 Orders</button>
+        </div>
+        <div id="chatsTab" class="tab-content active">
+            <button class="refresh-btn" onclick="loadAllChats()">🔄 Refresh Chats</button>
+            <div id="chatsList" style="margin-top:15px;"></div>
+        </div>
+        <div id="ordersTab" class="tab-content">
+            <div id="ordersList"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const ADMIN_PASSWORD = 'admin123';
+    // CHAT_SCRIPT_URL comes from config.js
+    
+    function adminLogin() {
+        const pwd = document.getElementById('adminPassword').value;
+        if (pwd === ADMIN_PASSWORD) {
+            document.getElementById('adminLogin').style.display = 'none';
+            document.getElementById('adminPanel').style.display = 'block';
+            loadAllOrders();
+            loadAllChats();
+        } else { 
+            document.getElementById('loginError').innerHTML = '<div style="color:#c62828;">Wrong password!</div>';
+        }
+    }
+    
+    function showTab(tab) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+        if (tab === 'chats') {
+            document.querySelector('.tab-btn').classList.add('active');
+            document.getElementById('chatsTab').classList.add('active');
+            loadAllChats();
+        } else {
+            document.querySelectorAll('.tab-btn')[1].classList.add('active');
+            document.getElementById('ordersTab').classList.add('active');
+            loadAllOrders();
+        }
+    }
+    
+    function loadAllOrders() {
+        const orders = JSON.parse(localStorage.getItem('farmdirect_orders')) || [];
+        const container = document.getElementById('ordersList');
+        if (orders.length === 0) { 
+            container.innerHTML = '<p>No orders yet.</p>'; 
+            return; 
+        }
+        const statusNames = { 
+            'placed': '📦 Placed', 
+            'confirmed': '✅ Confirmed', 
+            'on_bus': '🚌 On Bus', 
+            'in_city': '📍 In City', 
+            'delivered': '🎉 Delivered', 
+            'cancelled': '❌ Cancelled' 
+        };
+        let html = '';
+        orders.forEach(order => {
+            html += `<div class="chat-card" style="border-left-color:#4caf50;">
+                <p><strong>Order ID:</strong> ${order.orderId}</p>
+                <p><strong>Customer:</strong> ${order.name}</p>
+                <p><strong>Phone:</strong> ${order.phone}</p>
+                <p><strong>Product:</strong> ${order.product}</p>
+                <p><strong>Quantity:</strong> ${order.quantity} kg</p>
+                <p><strong>Total:</strong> ₹${order.total}</p>
+                <p><strong>Address:</strong> ${order.address}</p>
+                <p><strong>Status:</strong> ${statusNames[order.status] || order.status}</p>
+                <p>
+                    <select id="status-${order.orderId}">
+                        <option value="placed" ${order.status==='placed' ? 'selected' : ''}>📦 Placed</option>
+                        <option value="confirmed" ${order.status==='confirmed' ? 'selected' : ''}>✅ Confirmed</option>
+                        <option value="on_bus" ${order.status==='on_bus' ? 'selected' : ''}>🚌 On Bus</option>
+                        <option value="in_city" ${order.status==='in_city' ? 'selected' : ''}>📍 In City</option>
+                        <option value="delivered" ${order.status==='delivered' ? 'selected' : ''}>🎉 Delivered</option>
+                        <option value="cancelled" ${order.status==='cancelled' ? 'selected' : ''}>❌ Cancelled</option>
+                    </select>
+                    <button onclick="updateOrderStatus(${order.orderId})">Update</button>
+                </p>
+            </div>`;
+        });
+        container.innerHTML = html;
+    }
+    
+    function updateOrderStatus(orderId) {
+        const newStatus = document.getElementById(`status-${orderId}`).value;
+        let orders = JSON.parse(localStorage.getItem('farmdirect_orders')) || [];
+        const index = orders.findIndex(o => o.orderId == orderId);
+        if (index !== -1) { 
+            orders[index].status = newStatus; 
+            localStorage.setItem('farmdirect_orders', JSON.stringify(orders)); 
+            alert(`Order ${orderId} updated to ${newStatus}`); 
+            loadAllOrders(); 
+        }
+    }
+    
+    async function loadAllChats() {
+        const container = document.getElementById('chatsList');
+        const warningDiv = document.getElementById('connectionWarning');
+        container.innerHTML = '<p style="text-align:center;">⏳ Loading customer messages...</p>';
+        
+        let localChats = JSON.parse(localStorage.getItem('farmdirect_chats')) || [];
+        
+        try {
+            const response = await fetch(CHAT_SCRIPT_URL);
+            const data = await response.json();
+            
+            if (data.success && data.chats && data.chats.length > 0) {
+                warningDiv.style.display = 'none';
+                displayChats(data.chats, container);
+                localStorage.setItem('farmdirect_chats', JSON.stringify(data.chats));
+                return;
+            }
+        } catch(err) { 
+            console.error('Fetch error:', err);
+            warningDiv.style.display = 'block';
+        }
+        
+        if (localChats.length > 0) {
+            displayChats(localChats, container);
+        } else {
+            container.innerHTML = '<p>No customer messages yet. Use the chat widget to send test messages.</p>';
+        }
+    }
+    
+    function displayChats(chats, container) {
+        if (!chats || chats.length === 0) { 
+            container.innerHTML = '<p>No customer messages yet.</p>'; 
+            return; 
+        }
+        
+        let html = '';
+        const sortedChats = [...chats].reverse();
+        
+        sortedChats.forEach((chat, idx) => {
+            const chatId = Date.now() + idx;
+            let messageText = chat.message || '';
+            
+            html += `<div class="chat-card" id="chat-${chatId}">
+                <p><strong>👤 Customer:</strong> ${chat.name || 'Guest'}</p>
+                <p><strong>📞 Phone:</strong> ${chat.phone || 'Not provided'}</p>
+                <p><strong>📅 Time:</strong> ${chat.timestamp || new Date().toLocaleString()}</p>
+                <div class="chat-message"><strong>💬 Message:</strong> ${messageText}</div>`;
+            
+            if (chat.reply && chat.reply !== '') {
+                html += `<div class="chat-message admin-reply"><strong>👨‍💼 Admin Reply:</strong> ${chat.reply}<br><span style="font-size:0.7rem;">${chat.replyTime || ''}</span></div>`;
+            }
+            
+            html += `<div class="reply-section">
+                <input type="text" id="reply-input-${chatId}" placeholder="Type your reply...">
+                <button onclick="sendReplyLocal('${chatId}', '${chat.phone}', '${(chat.message || '').replace(/'/g, "\\'")}')">📨 Send Reply</button>
+            </div></div>`;
+        });
+        container.innerHTML = html;
+    }
+    
+    function sendReplyLocal(chatId, customerPhone, customerMessage) {
+        const replyInput = document.getElementById(`reply-input-${chatId}`);
+        const replyMessage = replyInput.value.trim();
+        
+        if (!replyMessage) {
+            alert('Please type a reply message');
+            return;
+        }
+        
+        let chats = JSON.parse(localStorage.getItem('farmdirect_chats')) || [];
+        
+        for (let i = 0; i < chats.length; i++) {
+            if (chats[i].phone === customerPhone && !chats[i].reply) {
+                chats[i].reply = replyMessage;
+                chats[i].replyTime = new Date().toLocaleString();
+                break;
+            }
+        }
+        localStorage.setItem('farmdirect_chats', JSON.stringify(chats));
+        
+        try {
+            fetch(CHAT_SCRIPT_URL, { 
+                method: 'POST', 
+                mode: 'no-cors', 
+                headers: { 'Content-Type': 'application/json' }, 
+                body: JSON.stringify({ 
+                    action: 'sendReply', 
+                    phone: customerPhone, 
+                    reply: replyMessage 
+                }) 
+            }).catch(e => console.log('Server reply failed, saved locally'));
+        } catch(err) { console.log('Server reply error'); }
+        
+        alert(`✅ Reply saved`);
+        replyInput.value = '';
+        loadAllChats();
+    }
+    
+    if ('Notification' in window) Notification.requestPermission();
+</script>
+</body>
+</html>
